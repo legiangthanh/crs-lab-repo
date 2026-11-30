@@ -1,0 +1,32 @@
+apiVersion: cyberrange.io/v1alpha1
+kind: LabTemplate
+metadata:
+  name: dual-target
+  version: 1.0.0
+  about:
+    description: "A two-machine range on one isolated network: a Linux VM running a SQL-injection login, and a container running a command-injection web app."
+    objective: "Compromise both targets — bypass the VM login via SQL injection, then gain RCE on the container via command injection."
+    ttp: [T1190, T1059]
+    tech: [web, python, linux, vm, container]
+    difficulty: medium
+spec:
+  requirements: {minMemoryMiB: 2048}
+  limits: {maxPods: 2, maxMemoryMiB: 8192, maxVCPU: 8, maxDiskGiB: 100}
+  networks: [{name: lab0, cidr: 10.89.0.0/24, egressDenied: true}]
+  pods:
+    - name: db-vm
+      kind: vm
+      image: local:crs-desktop-xfce
+      vcpu: 2
+      memoryMiB: 2048
+      diskGiB: 20
+      nics: [{network: lab0, address: 10.89.0.10}]
+      modules: [{id: sqli-login, version: "1.0.0"}]
+    - name: web
+      kind: container
+      image: local:crs-podagent-deb
+      vcpu: 1
+      memoryMiB: 512
+      diskGiB: 8
+      nics: [{network: lab0, address: 10.89.0.11}]
+      modules: [{id: cmd-injection, version: "1.0.0"}]
