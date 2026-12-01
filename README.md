@@ -15,10 +15,11 @@ Regenerate the index after adding a lab (from the CRS repo):
 
 ## Labs
 
-| name | machines | teaches | modules |
-|---|---|---|---|
-| `dual-target` | 1 VM + 1 container | SQL injection (CWE-89) + command injection (CWE-78) | `sqli-login`, `cmd-injection` |
+| name | machines | vulns per machine |
+|---|---|---|
+| `dual-target` | 1 VM + 1 container | **all 5** — command injection (CWE-78, :8080), SQL injection (CWE-89, :8081), path traversal (CWE-22, :8082), insecure deserialization (CWE-502, :8083), SSRF (CWE-918, :8084) |
 
-Deploy it with both a `--lab-repo` (this repo) and a `--module-repo` /
-`--module-index` (crs-app-repo) configured; the base image aliases
-(`local:crs-desktop-xfce`, `local:crs-podagent-deb`) must exist on the node.
+Both machines run every module from crs-app-repo (each on its own port). Deploy
+with a `--lab-repo` (this repo) + `--module-repo` / `--module-index`
+(crs-app-repo); the base image aliases (`local:crs-desktop-xfce`,
+`local:crs-podagent-deb`) must exist on the node.

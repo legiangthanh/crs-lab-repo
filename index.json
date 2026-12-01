@@ -4,11 +4,13 @@
       "name": "dual-target",
       "version": "1.0.0",
       "about": {
-        "description": "A two-machine range on one isolated network: a Linux VM running a SQL-injection login, and a container running a command-injection web app.",
-        "objective": "Compromise both targets — bypass the VM login via SQL injection, then gain RCE on the container via command injection.",
+        "description": "A two-machine range on one isolated network — a Linux VM and a container, each running ALL FIVE intentionally-vulnerable web apps (command injection, SQL injection, path traversal, insecure deserialization, SSRF) on ports 8080-8084.",
+        "objective": "Enumerate and exploit every vulnerability class on both the VM and the container.",
         "ttp": [
           "T1190",
-          "T1059"
+          "T1059",
+          "T1083",
+          "T1090"
         ],
         "tech": [
           "web",
@@ -33,7 +35,7 @@
         "diskGiB": 28
       },
       "path": "labs/dual-target/1.0.0/lab.yaml",
-      "sha256": "84eb17d62889af9e4599cc09ba3bcde871ea1e76363dc23afd0b3de8f843734d"
+      "sha256": "f8d9c51739210a8aeb472aa027f7e04a87afbc6bb94e987466eae09e7ad4896a"
     }
   ]
 }
