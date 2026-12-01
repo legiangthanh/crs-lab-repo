@@ -1,0 +1,91 @@
+apiVersion: cyberrange.io/v1alpha1
+kind: LabTemplate
+metadata:
+  name: attack-range
+  version: 1.0.0
+  about:
+    description: >-
+      A two-network attack range. A Kali attacker on one segment routes, through
+      a forwarding gateway, to two deliberately vulnerable web apps on a second,
+      sealed segment — one running as a VM pod, one as a container pod. The whole
+      range is isolated from the Internet.
+    objective: >-
+      From Kali, discover the two targets across the router, then exploit OS
+      command injection (CWE-78) on the VM target and SQL injection (CWE-89) on
+      the container target — including a reverse shell back over the routed link.
+    ttp: [T1046, T1190, T1059]
+    tech: [kali, web, python, linux, routing]
+    difficulty: medium
+spec:
+  requirements:
+    arch: x86-64
+    minMemoryMiB: 3072
+  limits:
+    maxPods: 4
+    maxMemoryMiB: 8192
+    maxVCPU: 12
+    maxDiskGiB: 100
+
+  # Two isolated L2 segments; both sealed from the Internet. The router pod is
+  # the ONLY path between them. These CIDRs are a sensible default — scripts/
+  # deploy.sh picks non-colliding ranges at deploy time for portability.
+  networks:
+    - {name: attacker, cidr: 10.90.0.0/24, egressDenied: true}
+    - {name: targets,  cidr: 10.91.0.0/24, egressDenied: true}
+
+  pods:
+    # Gateway. forwarding:true disables per-NIC IP anti-spoof so it can route
+    # traffic sourced from other pods between the two segments. Setup brings up
+    # the second NIC and enables IPv4 forwarding. All setup is idempotent
+    # (replace, not add) because CRS re-runs setup on a controller restart.
+    - name: router
+      kind: container
+      image: images:debian/12
+      vcpu: 1
+      memoryMiB: 256
+      diskGiB: 8
+      forwarding: true
+      nics:
+        - {network: attacker, address: 10.90.0.2}
+        - {network: targets,  address: 10.91.0.2}
+      setup:
+        - run: "ip addr replace 10.91.0.2/24 dev eth1; ip link set eth1 up; sysctl -w net.ipv4.ip_forward=1"
+
+    # Attacker. A Kali container (image baked with curl/sqlmap/commix/nmap).
+    # Drive it from its shell console. Setup adds the route to the targets net.
+    - name: kali
+      kind: container
+      image: local:kali-attacker
+      vcpu: 2
+      memoryMiB: 1024
+      diskGiB: 12
+      nics: [{network: attacker, address: 10.90.0.10}]
+      setup:
+        - run: "ip route replace 10.91.0.0/24 via 10.90.0.2"
+
+    # Target 1 — OS command injection (CWE-78), served on :8080. A VM POD:
+    # image local:crs-vuln-vm (debian/12 VM + python3 + the crs-podagent that
+    # installs the module at deploy). Demonstrates VM vuln targets.
+    - name: web-cmdi
+      kind: vm
+      image: local:crs-vuln-vm
+      vcpu: 2
+      memoryMiB: 1024
+      diskGiB: 12
+      nics: [{network: targets, address: 10.91.0.11}]
+      modules: [{id: cmd-injection, version: "1.0.0"}]
+      setup:
+        - run: "ip route replace 10.90.0.0/24 via 10.91.0.2"
+
+    # Target 2 — SQL injection auth bypass (CWE-89), served on :8081. A CONTAINER
+    # pod: image local:crs-vuln-deb (debian/12 + python3 + crs-podagent baked).
+    - name: web-sqli
+      kind: container
+      image: local:crs-vuln-deb
+      vcpu: 1
+      memoryMiB: 512
+      diskGiB: 8
+      nics: [{network: targets, address: 10.91.0.12}]
+      modules: [{id: sqli-login, version: "1.0.0"}]
+      setup:
+        - run: "ip route replace 10.90.0.0/24 via 10.91.0.2"
