@@ -35,7 +35,7 @@ spec:
     maxDiskGiB: 60
 
   networks:
-    - {name: lab0, cidr: 10.92.0.0/24, egressDenied: true}
+    - {name: lab0, cidr: 10.94.0.0/24, egressDenied: true}
 
   pods:
     # The attacker: a Kali XFCE desktop (user lab / password lab, autologin).
@@ -49,7 +49,7 @@ spec:
       diskGiB: 40
       secureBoot: false
       console: spice
-      nics: [{network: lab0, address: 10.92.0.10}]
+      nics: [{network: lab0, address: 10.94.0.10}]
 
     # The target: SQL injection auth bypass (CWE-89) on :8081, installed at
     # deploy by the node agent through crs-podagent.
@@ -59,5 +59,5 @@ spec:
       vcpu: 1
       memoryMiB: 512
       diskGiB: 8
-      nics: [{network: lab0, address: 10.92.0.20}]
+      nics: [{network: lab0, address: 10.94.0.20}]
       modules: [{id: sqli-login, version: "1.0.0"}]
