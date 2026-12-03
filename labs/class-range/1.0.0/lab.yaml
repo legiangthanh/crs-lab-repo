@@ -14,6 +14,7 @@ metadata:
     ttp: [T1190]
     tech: [kali, web, python, linux]
     difficulty: easy
+    categories: [web, exploitation]
 spec:
   # Values are given at run start: crs run start class-range --param students=3
   # (or the Parameters section of the web start page). Defaults keep one student.

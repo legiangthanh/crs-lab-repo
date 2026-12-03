@@ -16,6 +16,7 @@ metadata:
     ttp: [T1046, T1190, T1059]
     tech: [kali, web, python, linux, routing]
     difficulty: medium
+    categories: [web, network, exploitation]
 spec:
   requirements:
     arch: x86-64

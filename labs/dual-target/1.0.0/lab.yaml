@@ -9,6 +9,7 @@ metadata:
     ttp: [T1190, T1059, T1083, T1090]
     tech: [web, python, linux, vm, container]
     difficulty: medium
+    categories: [web, exploitation]
 spec:
   requirements: {minMemoryMiB: 2048}
   limits: {maxPods: 2, maxMemoryMiB: 8192, maxVCPU: 8, maxDiskGiB: 100}
