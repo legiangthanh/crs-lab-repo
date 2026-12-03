@@ -1,0 +1,65 @@
+apiVersion: cyberrange.io/v1alpha1
+kind: LabTemplate
+metadata:
+  name: class-range
+  version: 1.0.0
+  about:
+    description: >-
+      One sealed segment with a SQL-injection target and one Kali attacker per
+      student. The number of students is a run parameter: each run stamps out
+      kali-01 … kali-NN, all on the same segment.
+    objective: >-
+      From your Kali pod, find the login form on the target and bypass it with
+      SQL injection (CWE-89).
+    ttp: [T1190]
+    tech: [kali, web, python, linux]
+    difficulty: easy
+spec:
+  # Values are given at run start: crs run start class-range --param students=3
+  # (or the Parameters section of the web start page). Defaults keep one student.
+  parameters:
+    students:
+      type: integer
+      description: One Kali attacker pod per student.
+      default: 1
+      minimum: 1
+      maximum: 12
+    banner:
+      type: string
+      description: Text shown at login on every attacker.
+      default: Welcome to the class range
+
+  requirements:
+    arch: x86-64
+  limits:
+    maxPods: 13
+    maxMemoryMiB: 16384
+
+  networks:
+    - {name: class, cidr: 10.92.0.0/24, egressDenied: true}
+
+  pods:
+    # Target — SQL injection auth bypass (CWE-89), served on :8081.
+    - name: web-sqli
+      kind: container
+      image: crs-vuln-deb:latest
+      vcpu: 1
+      memoryMiB: 512
+      diskGiB: 8
+      nics: [{network: class, address: 10.92.0.10}]
+      modules: [{id: sqli-login, version: "1.0.0"}]
+
+    # One attacker per student: kali-01, kali-02, … Addresses are assigned
+    # automatically (a counted pod cannot set a static address).
+    - name: kali
+      countFrom: students
+      kind: container
+      image: kali-attacker:latest
+      vcpu: 1
+      memoryMiB: 1024
+      diskGiB: 12
+      nics: [{network: class}]
+      setup:
+        # In a setup step a placeholder becomes exactly one shell word (quoted
+        # when needed), so write it outside quotes: any banner is safe.
+        - run: "printf '%s\\nYou are student %s. Target: 10.92.0.10:8081\\n' {{params.banner}} {{count.index}} > /etc/motd"

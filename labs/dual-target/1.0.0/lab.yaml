@@ -16,7 +16,7 @@ spec:
   pods:
     - name: target-vm
       kind: vm
-      image: local:crs-desktop-xfce
+      image: crs-desktop-xfce:latest
       vcpu: 2
       memoryMiB: 2048
       diskGiB: 20
@@ -29,7 +29,7 @@ spec:
         - {id: ssrf-fetch,      version: "1.0.0"}
     - name: target-ct
       kind: container
-      image: local:crs-podagent-deb
+      image: crs-vuln-deb:latest
       vcpu: 1
       memoryMiB: 512
       diskGiB: 8

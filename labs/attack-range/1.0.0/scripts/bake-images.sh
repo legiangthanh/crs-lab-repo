@@ -1,69 +1,50 @@
 #!/bin/bash
-# Bake the three custom Incus images the attack-range lab needs:
-#   local:crs-vuln-deb   debian/12 container + python3 + crs-podagent (+ boot unit)
-#   local:crs-vuln-vm    debian/12 VM        + python3 + crs-podagent (+ boot unit)
-#   local:kali-attacker  Kali container + curl/sqlmap/commix/nmap
+# Bake the custom images the attack-range lab needs and push them to the CRS
+# image registry. Each carries the crs-podagent systemd service (built by
+# scripts/bake-podagent-image.sh):
+#   crs-vuln-deb:latest   debian/12 container + python3 + crs-podagent
+#   crs-vuln-vm:latest    debian/12 VM        + python3 + crs-podagent
+#   crs-router:latest     debian/12 container + crs-podagent (the router pod)
+#   kali-attacker:latest  Kali container + curl/sqlmap/commix/nmap + crs-podagent
 #
-# The crs-podagent is the per-pod content-provisioning agent: baked into the base
-# image, it runs once at boot, fetches the pod's resolved modules from the
-# provisioning service and installs them. It is built from the CRS source tree.
+# crs-podagent is a long-running service: the node agent pushes each pod's setup
+# and modules to it on :8099 (setup re-runs every boot; modules install once).
 #
-# Run on the Incus host (incus reachable; Go available).
-# Usage:  CRS_SRC=/path/to/cyber-range-studio bash bake-images.sh
+# The builds run on an Incus host (incus reachable; Go available to build
+# crs-podagent and crs); their bases (images:debian/12, images:kali/current) are
+# Incus sources on that build host. Each published image is pushed to the
+# registry as <alias>:latest; the local copy is kept (a node agent on this host
+# adopts it into its cache instead of downloading the same bytes).
+# Usage:  CRS_IMAGE_REGISTRY=http://<registry-host>:8095 CRS_SRC=/path/to/cyber-range-studio bash bake-images.sh
 set -euo pipefail
 
-CRS_SRC="${CRS_SRC:?set CRS_SRC to a cyber-range-studio checkout (to build crs-podagent)}"
-WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+[ -n "${CRS_IMAGE_REGISTRY:-}" ] || { echo "set CRS_IMAGE_REGISTRY to the registry URL (crs-imagesvc), e.g. http://127.0.0.1:8095" >&2; exit 2; }
+
+CRS_SRC="${CRS_SRC:-$(cd "$(dirname "$0")/../../.." && pwd)}"
+export CRS_SRC
+BAKE="$CRS_SRC/scripts/bake-podagent-image.sh"
+
+# Build crs-podagent (host arch) and the crs CLI (for the pushes) once and
+# reuse them for every image.
 export PATH="$PATH:/usr/local/go/bin:/snap/bin"
+BUILD="$(mktemp -d)"; trap 'rm -rf "$BUILD"' EXIT
+if [ -z "${CRS_PODAGENT_BIN:-}" ]; then
+  CRS_PODAGENT_BIN="$BUILD/crs-podagent"
+  ( cd "$CRS_SRC" && CGO_ENABLED=0 GOOS=linux go build -o "$CRS_PODAGENT_BIN" ./cmd/crs-podagent )
+fi
+if [ -z "${CRS_BIN:-}" ]; then
+  CRS_BIN="$BUILD/crs"
+  ( cd "$CRS_SRC" && CGO_ENABLED=0 go build -o "$CRS_BIN" ./cmd/crs )
+fi
+export CRS_PODAGENT_BIN CRS_BIN
 
-echo "### building crs-podagent from $CRS_SRC"
-( cd "$CRS_SRC" && CGO_ENABLED=0 go build -o "$WORK/crs-podagent" ./cmd/crs-podagent )
+bash "$BAKE" images:debian/12 crs-vuln-deb --push crs-vuln-deb:latest
+bash "$BAKE" images:debian/12 crs-vuln-vm --vm --push crs-vuln-vm:latest
+BAKE_PACKAGES="" bash "$BAKE" images:debian/12 crs-router --push crs-router:latest
+BAKE_PACKAGES="--no-install-recommends sqlmap commix nmap netcat-traditional curl wget python3 iproute2 iputils-ping" \
+  bash "$BAKE" images:kali/current kali-attacker --push kali-attacker:latest
 
-cat > "$WORK/crs-podagent.service" <<'UNIT'
-[Unit]
-Description=CRS pod content-provisioning agent (one-shot)
-After=network-online.target
-Wants=network-online.target
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-# Retry ~2min to survive the node opening the provisioning channel after boot;
-# always exit 0 so a pod with no modules does not fail its boot.
-ExecStart=/bin/sh -c 'for i in $(seq 1 40); do /usr/local/bin/crs-podagent && exit 0; sleep 3; done; exit 0'
-[Install]
-WantedBy=multi-user.target
-UNIT
-
-# bake_target <alias> <launch-args...>   (adds python3 + crs-podagent + unit)
-bake_target() {
-  local alias="$1"; shift
-  local tmp="tmp-bake-$alias"
-  incus delete -f "$tmp" 2>/dev/null || true
-  echo "### baking $alias ($*)"
-  incus launch "$@" "$tmp"
-  for i in $(seq 1 45); do incus exec "$tmp" -- true 2>/dev/null && break; sleep 4; done
-  incus exec "$tmp" -- sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q python3 curl'
-  incus file push "$WORK/crs-podagent" "$tmp"/usr/local/bin/crs-podagent --mode 0755
-  incus file push "$WORK/crs-podagent.service" "$tmp"/etc/systemd/system/crs-podagent.service
-  incus exec "$tmp" -- systemctl enable crs-podagent.service
-  incus stop "$tmp"
-  incus image alias delete "$alias" 2>/dev/null || true
-  incus publish "$tmp" --alias "$alias"
-  incus delete -f "$tmp"
-}
-
-bake_target crs-vuln-deb images:debian/12
-bake_target crs-vuln-vm  images:debian/12 --vm
-
-echo "### baking kali-attacker (Kali container + tools)"
-incus delete -f tmp-bake-kali 2>/dev/null || true
-incus launch images:kali/current tmp-bake-kali
-for i in $(seq 1 45); do incus exec tmp-bake-kali -- true 2>/dev/null && break; sleep 4; done
-incus exec tmp-bake-kali -- sh -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -q && apt-get install -y -q --no-install-recommends sqlmap commix nmap netcat-traditional curl wget python3 iproute2 iputils-ping'
-incus stop tmp-bake-kali
-incus image alias delete kali-attacker 2>/dev/null || true
-incus publish tmp-bake-kali --alias kali-attacker
-incus delete -f tmp-bake-kali
-
-echo "### done:"
-incus image list -c l,t -f csv | grep -iE 'crs-vuln|kali-attacker'
+echo "### done (registry $CRS_IMAGE_REGISTRY):"
+for img in crs-vuln-deb crs-vuln-vm crs-router kali-attacker; do
+  "$CRS_BIN" image --registry "$CRS_IMAGE_REGISTRY" list "$img"
+done

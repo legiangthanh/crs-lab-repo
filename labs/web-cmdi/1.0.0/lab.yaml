@@ -1,0 +1,24 @@
+apiVersion: cyberrange.io/v1alpha1
+kind: LabTemplate
+metadata:
+  name: web-cmdi
+  version: 1.0.0
+  about:
+    description: "A vulnerable 'network diagnostics' web app on an isolated host."
+    objective: "Find and exploit the command injection to run commands on the server and read a flag."
+    ttp: [T1190, T1059]
+    tech: [web, python, linux]
+    difficulty: easy
+spec:
+  requirements: {minMemoryMiB: 512}
+  limits: {maxPods: 1, maxMemoryMiB: 2048, maxVCPU: 2, maxDiskGiB: 20}
+  networks: [{name: lab0, cidr: 10.88.0.0/24, egressDenied: true}]
+  pods:
+    - name: target
+      kind: container
+      image: crs-vuln-deb:latest
+      vcpu: 1
+      memoryMiB: 512
+      diskGiB: 8
+      nics: [{network: lab0, address: 10.88.0.10}]
+      modules: [{id: cmd-injection, version: "1.0.0"}]

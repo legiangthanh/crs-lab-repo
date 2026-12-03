@@ -36,11 +36,12 @@ spec:
   pods:
     # Gateway. forwarding:true disables per-NIC IP anti-spoof so it can route
     # traffic sourced from other pods between the two segments. Setup brings up
-    # the second NIC and enables IPv4 forwarding. All setup is idempotent
-    # (replace, not add) because CRS re-runs setup on a controller restart.
+    # the second NIC and enables IPv4 forwarding. Setup re-runs every boot; must
+    # be idempotent (replace, not add). Image crs-router:latest = debian/12 + the
+    # crs-podagent service (setup is pushed to it by the node agent).
     - name: router
       kind: container
-      image: images:debian/12
+      image: crs-router:latest
       vcpu: 1
       memoryMiB: 256
       diskGiB: 8
@@ -55,7 +56,7 @@ spec:
     # Drive it from its shell console. Setup adds the route to the targets net.
     - name: kali
       kind: container
-      image: local:kali-attacker
+      image: kali-attacker:latest
       vcpu: 2
       memoryMiB: 1024
       diskGiB: 12
@@ -64,11 +65,11 @@ spec:
         - run: "ip route replace 10.91.0.0/24 via 10.90.0.2"
 
     # Target 1 — OS command injection (CWE-78), served on :8080. A VM POD:
-    # image local:crs-vuln-vm (debian/12 VM + python3 + the crs-podagent that
+    # image crs-vuln-vm:latest (debian/12 VM + python3 + the crs-podagent that
     # installs the module at deploy). Demonstrates VM vuln targets.
     - name: web-cmdi
       kind: vm
-      image: local:crs-vuln-vm
+      image: crs-vuln-vm:latest
       vcpu: 2
       memoryMiB: 1024
       diskGiB: 12
@@ -78,10 +79,10 @@ spec:
         - run: "ip route replace 10.90.0.0/24 via 10.91.0.2"
 
     # Target 2 — SQL injection auth bypass (CWE-89), served on :8081. A CONTAINER
-    # pod: image local:crs-vuln-deb (debian/12 + python3 + crs-podagent baked).
+    # pod: image crs-vuln-deb:latest (debian/12 + python3 + crs-podagent baked).
     - name: web-sqli
       kind: container
-      image: local:crs-vuln-deb
+      image: crs-vuln-deb:latest
       vcpu: 1
       memoryMiB: 512
       diskGiB: 8
