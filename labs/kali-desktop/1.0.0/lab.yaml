@@ -1,0 +1,63 @@
+# A Kali Linux desktop VM (XFCE, kali-linux-default) and a vulnerable web target
+# on one sealed segment. The learner drives Kali through the browser SPICE
+# console (Burp Suite, Firefox, sqlmap, ...) and attacks the target.
+#
+# Images: kali-desktop:latest (`sudo crs-bake-images --kali-desktop`, or
+# `make kali-desktop-image` from source) and crs-vuln-deb:latest
+# (`sudo crs-bake-images`). Module sqli-login comes from the module repo
+# (crs up --module-repo https://github.com/legiangthanh/crs-app-repo).
+apiVersion: cyberrange.io/v1alpha1
+kind: LabTemplate
+metadata:
+  name: kali-desktop
+  version: 1.0.0
+  about:
+    description: >-
+      A Kali Linux desktop VM with the kali-linux-default tools and a
+      deliberately vulnerable web login on one segment sealed from the
+      Internet. The attacker works from a full graphical desktop in the
+      browser console.
+    objective: >-
+      From the Kali desktop, find the web service on the target and bypass its
+      login with SQL injection (CWE-89), by hand in Burp Suite and with sqlmap.
+    ttp: [T1046, T1190]
+    tech: [kali, web, python, linux]
+    difficulty: easy
+    categories: [web, exploitation]
+spec:
+  requirements:
+    arch: x86-64
+    minMemoryMiB: 4608
+  limits:
+    maxPods: 2
+    maxMemoryMiB: 8192
+    maxVCPU: 4
+    maxDiskGiB: 60
+
+  networks:
+    - {name: lab0, cidr: 10.92.0.0/24, egressDenied: true}
+
+  pods:
+    # The attacker: a Kali XFCE desktop (user lab / password lab, autologin).
+    # diskGiB must be at least the image's 40 GiB root disk. Kali's kernel is
+    # not signed for Secure Boot, so it is off (the image requires it).
+    - name: kali
+      kind: vm
+      image: kali-desktop:latest
+      vcpu: 2
+      memoryMiB: 4096
+      diskGiB: 40
+      secureBoot: false
+      console: spice
+      nics: [{network: lab0, address: 10.92.0.10}]
+
+    # The target: SQL injection auth bypass (CWE-89) on :8081, installed at
+    # deploy by the node agent through crs-podagent.
+    - name: web
+      kind: container
+      image: crs-vuln-deb:latest
+      vcpu: 1
+      memoryMiB: 512
+      diskGiB: 8
+      nics: [{network: lab0, address: 10.92.0.20}]
+      modules: [{id: sqli-login, version: "1.0.0"}]

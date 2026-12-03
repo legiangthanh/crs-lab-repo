@@ -38,14 +38,16 @@ while it is in use.
 | `attack-range` | router, Kali, a VM and a container target on two segments | discovery across a router; command injection (CWE-78) on the VM, SQL injection (CWE-89) on the container |
 | `class-range` | one target plus one Kali per student (`students` parameter, `countFrom`) | SQL injection (CWE-89) for a whole class on one segment |
 | `dual-target` | 1 VM + 1 container | **all 5** modules on each machine: command injection (:8080), SQL injection (:8081), path traversal (:8082), insecure deserialization (:8083), SSRF (:8084) |
+| `kali-desktop` | a Kali desktop VM (browser SPICE console) + 1 container | SQL injection (CWE-89) from a graphical Kali: Burp Suite, sqlmap |
 | `web-cmdi` | 1 container | OS command injection (CWE-78) |
 
 ## Images
 
 Pod images are image-registry references (`name:tag`). The controller pins each to a
 digest at run start from its `--image-registry` (crs-imagesvc). These labs need:
-`crs-router:latest`, `kali-attacker:latest`, `crs-vuln-vm:latest`, `crs-vuln-deb:latest`
-and `crs-desktop-xfce:latest`, each baked with `crs-podagent` (see the CRS repo's
+`crs-router:latest`, `kali-attacker:latest`, `crs-vuln-vm:latest`, `crs-vuln-deb:latest`,
+`crs-desktop-xfce:latest` and `kali-desktop:latest` (`sudo crs-bake-images --kali-desktop`;
+its pods need `secureBoot: false` and `diskGiB` of at least 40), each baked with `crs-podagent` (see the CRS repo's
 `scripts/` bakers) and pushed to the registry.
 
 ## Addresses
