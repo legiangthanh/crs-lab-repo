@@ -16,6 +16,21 @@ labs/<name>/<version>/...        # files the lab's setup steps reference (file:)
 There is no index file: the controller scans `labs/<name>/<version>/lab.yaml` directly.
 Check a lab before pushing with `crs lab validate labs/<name>/<version>/lab.yaml`.
 
+## Categories
+
+Each lab lists its categories in `metadata.about.categories` (for example
+`[web, exploitation]`): lowercase slugs (`^[a-z0-9][a-z0-9-]{0,31}$`), at most 5, no
+duplicates, and not `uncategorized` (reserved); anything else is `CATEGORY_INVALID`.
+The Library (both tabs) filters and groups labs by them, and
+`crs lab catalog --category web` filters the CLI listing. Suggested names: web, network,
+exploitation, privilege-escalation, forensics, active-directory, malware, crypto, ics.
+
+**Needs a CRS build with lab categories** (the `feat/lab-categories` change, after CRS
+`main` 244a6c3). Older controllers parse lab definitions strictly and list every lab here
+as invalid (`unknown field "categories"`), so upgrade every controller that reads this
+repository before pulling this commit, and do not roll CRS back to an older build
+while it is in use.
+
 ## Labs
 
 | name | machines | what it teaches |
